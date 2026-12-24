@@ -74,6 +74,8 @@ static const uint8_t ZVP_PATCH_ISVALID_5GHZ[4] = { 0x01u, 0x20u, 0x70u, 0x47u };
 #define ZVP_FSYS_DRIVE_SD_MASK       0x02u
 #define ZVP_GATE_DISABLE_FILE_NAME   "ZVP_OFF"
 #define ZVP_GATE_UNINSTALL_NAME      "ZVP_UNINSTALL"
+/* 启用标志：SD 卡根目录必须存在 ZVP_ON 才放行插件；缺失时按未插卡处理（保留配置） */
+#define ZVP_GATE_ENABLE_FILE_NAME    "ZVP_ON"
 #define ZVP_GATE_DISABLE_PATH_FSYS   "B:/ZVP_OFF"
 #define ZVP_GATE_DISABLE_PATH_POSIX1 "/mnt/sd/ZVP_OFF"
 #define ZVP_GATE_DISABLE_PATH_POSIX2 "/tmp/ZVP_OFF"

@@ -78,7 +78,8 @@ typedef enum {
     ZVP_GATE_ALLOW = 0,
     ZVP_GATE_DISABLED_NO_CARD = 1,
     ZVP_GATE_DISABLED_KILL_FILE = 2,
-    ZVP_GATE_DISABLED_UNINSTALL = 3
+    ZVP_GATE_DISABLED_UNINSTALL = 3,
+    ZVP_GATE_DISABLED_NO_ON_FILE = 4
 } zvp_gate_status_t;
 
 typedef struct zvp_gate_ops {

@@ -37,6 +37,26 @@ static bool has_flag_file_anywhere(const zvp_gate_ops_t *ops, uint32_t drives, c
     return false;
 }
 
+/* 仅在 SD 卡上查找（不查 /tmp 等机内路径），用于 ZVP_ON 启用标志 */
+static bool has_flag_file_on_sd(const zvp_gate_ops_t *ops, uint32_t drives, const char *name)
+{
+    for (uint32_t d = 0u; d < 26u; d++) {
+        uint32_t bit = 1u << d;
+        if ((drives & ZVP_FSYS_DRIVE_SD_MASK & bit) != 0u) {
+            if (check_flag_file_on_drive(ops, (char)('A' + d), name)) {
+                return true;
+            }
+        }
+    }
+    if (check_flag_file_on_drive(ops, 'B', name)) {
+        return true;
+    }
+    char p[48];
+    snprintf(p, sizeof(p), "/mnt/sd/%s", name);
+    if (ops->file_exists(p)) return true;
+    return false;
+}
+
 zvp_gate_status_t zvp_gate_evaluate_boot(const zvp_gate_ops_t *ops,
                                          uint32_t timeout_ms,
                                          uint32_t poll_interval_ms)
@@ -88,6 +108,11 @@ zvp_gate_status_t zvp_gate_evaluate_boot(const zvp_gate_ops_t *ops,
         return ZVP_GATE_DISABLED_KILL_FILE;
     }
 
+    /* 3. SD 卡上没有启用标志 ZVP_ON 时保持静默禁用（与未插卡相同，保留配置） */
+    if (!has_flag_file_on_sd(ops, last_drives, ZVP_GATE_ENABLE_FILE_NAME)) {
+        return ZVP_GATE_DISABLED_NO_ON_FILE;
+    }
+
     return ZVP_GATE_ALLOW;
 }
 
@@ -102,6 +127,8 @@ const char *zvp_gate_status_str(zvp_gate_status_t st)
             return "DISABLED_KILL_FILE";
         case ZVP_GATE_DISABLED_UNINSTALL:
             return "DISABLED_UNINSTALL";
+        case ZVP_GATE_DISABLED_NO_ON_FILE:
+            return "DISABLED_NO_ON_FILE";
         default:
             return "UNKNOWN";
     }

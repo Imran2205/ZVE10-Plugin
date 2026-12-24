@@ -94,11 +94,15 @@ static int g_mock_bk_movie_key_write_count = 0;
 static int g_mock_bk_zoom_write_counts[4] = { 0, 0, 0, 0 };
 
 static const char *g_mock_kill_path = NULL;
+static const char *g_mock_on_path = NULL;
 
 static uint32_t mock_get_mounts(void) { return g_mock_mounts; }
 static int mock_file_exists(const char *path)
 {
     if (!path) return 0;
+    if (g_mock_on_path && strcmp(path, g_mock_on_path) == 0) {
+        return 1;
+    }
     if (!g_mock_zvp_off_exists) {
         return 0;
     }
@@ -228,6 +232,7 @@ static void reset_mocks(void)
     g_mock_mounts = 0;
     g_mock_zvp_off_exists = false;
     g_mock_kill_path = NULL;
+    g_mock_on_path = NULL;
     g_mock_sleep_calls = 0;
     g_mock_netsvc_loaded = true;
     g_mock_caution_loaded = true;
@@ -285,11 +290,59 @@ static void test_gate_logic(void)
     g_mock_kill_path = "B:/ZVP_UNINSTALL";
     assert(zvp_gate_evaluate_boot(&ops, 300, 100) == ZVP_GATE_DISABLED_UNINSTALL);
 
-    /* 5. 有 SD 卡 (A: + B:) 且无禁用文件应允许加载 */
+    /* 5. 有 SD 卡 (A: + B:) 但无 ZVP_ON 启用标志时应按未插卡静默禁用 */
     reset_mocks();
     g_mock_mounts = ZVP_FSYS_DRIVE_A_BIT | ZVP_FSYS_DRIVE_B_BIT;
     g_mock_zvp_off_exists = false;
+    assert(zvp_gate_evaluate_boot(&ops, 300, 100) == ZVP_GATE_DISABLED_NO_ON_FILE);
+
+    /* 6. 有 SD 卡且存在 B:/ZVP_ON 应允许加载 */
+    reset_mocks();
+    g_mock_mounts = ZVP_FSYS_DRIVE_A_BIT | ZVP_FSYS_DRIVE_B_BIT;
+    g_mock_on_path = "B:/ZVP_ON";
     assert(zvp_gate_evaluate_boot(&ops, 300, 100) == ZVP_GATE_ALLOW);
+
+    /* 7. 兼容 Windows 误存为 B:/ZVP_ON.TXT 同样应允许加载 */
+    reset_mocks();
+    g_mock_mounts = ZVP_FSYS_DRIVE_A_BIT | ZVP_FSYS_DRIVE_B_BIT;
+    g_mock_on_path = "B:/ZVP_ON.TXT";
+    assert(zvp_gate_evaluate_boot(&ops, 300, 100) == ZVP_GATE_ALLOW);
+
+    /* 8. ZVP_ON 与 ZVP_OFF 同时存在时 ZVP_OFF 优先 */
+    reset_mocks();
+    g_mock_mounts = ZVP_FSYS_DRIVE_A_BIT | ZVP_FSYS_DRIVE_B_BIT;
+    g_mock_on_path = "B:/ZVP_ON";
+    g_mock_zvp_off_exists = true;
+    g_mock_kill_path = "B:/ZVP_OFF";
+    assert(zvp_gate_evaluate_boot(&ops, 300, 100) == ZVP_GATE_DISABLED_KILL_FILE);
+
+    /* 9. ZVP_ON 与 ZVP_UNINSTALL 同时存在时 ZVP_UNINSTALL 优先 */
+    reset_mocks();
+    g_mock_mounts = ZVP_FSYS_DRIVE_A_BIT | ZVP_FSYS_DRIVE_B_BIT;
+    g_mock_on_path = "B:/ZVP_ON";
+    g_mock_zvp_off_exists = true;
+    g_mock_kill_path = "B:/ZVP_UNINSTALL";
+    assert(zvp_gate_evaluate_boot(&ops, 300, 100) == ZVP_GATE_DISABLED_UNINSTALL);
+
+    /* 10. ZVP_ON 仅存在于机内 /tmp（不在 SD 卡）时不放行 */
+    reset_mocks();
+    g_mock_mounts = ZVP_FSYS_DRIVE_A_BIT | ZVP_FSYS_DRIVE_B_BIT;
+    g_mock_on_path = "/tmp/ZVP_ON";
+    assert(zvp_gate_evaluate_boot(&ops, 300, 100) == ZVP_GATE_DISABLED_NO_ON_FILE);
+
+    /* 11. ZVP_ON 仅存在于机内虚拟 A: 盘时不放行 */
+    reset_mocks();
+    g_mock_mounts = ZVP_FSYS_DRIVE_A_BIT | ZVP_FSYS_DRIVE_B_BIT;
+    g_mock_on_path = "A:/ZVP_ON";
+    assert(zvp_gate_evaluate_boot(&ops, 300, 100) == ZVP_GATE_DISABLED_NO_ON_FILE);
+
+    /* 12. 未插卡时即使 /tmp/ZVP_ON 存在也保持未插卡禁用 */
+    reset_mocks();
+    g_mock_mounts = ZVP_FSYS_DRIVE_A_BIT;
+    g_mock_on_path = "/tmp/ZVP_ON";
+    assert(zvp_gate_evaluate_boot(&ops, 300, 100) == ZVP_GATE_DISABLED_NO_CARD);
+
+    assert(strcmp(zvp_gate_status_str(ZVP_GATE_DISABLED_NO_ON_FILE), "DISABLED_NO_ON_FILE") == 0);
 }
 
 #if ZVP_FEAT_WIFI5G

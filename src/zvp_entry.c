@@ -1711,8 +1711,8 @@ static void rollback_state_on_gate_block(zvp_gate_status_t st,
     }
 #endif
 
-    if (st == ZVP_GATE_DISABLED_NO_CARD) {
-        /* 拔卡时仅把 NVRAM 修改相关开关置回原厂防止下次误写，保留其余配置 */
+    if (st == ZVP_GATE_DISABLED_NO_CARD || st == ZVP_GATE_DISABLED_NO_ON_FILE) {
+        /* 拔卡（或卡上无 ZVP_ON）时仅把 NVRAM 修改相关开关置回原厂防止下次误写，保留其余配置 */
         bool need_rewrite = false;
 #if ZVP_FEAT_HIRES
         if (has_cfg && cfg.version >= ZVP_PREFS_VERSION_V7 &&
@@ -1811,7 +1811,8 @@ static void ensure_boot_evaluated_ui_thread(uint64_t now)
 
     zvp_gate_status_t st = zvp_gate_evaluate_boot(&gops, 0u, 0u);
     uint32_t cur_drives = gops.get_mount_drives ? gops.get_mount_drives() : 0u;
-    if (st == ZVP_GATE_DISABLED_NO_CARD && (now - g_rt.boot_start_ms) < 20000u) {
+    if ((st == ZVP_GATE_DISABLED_NO_CARD || st == ZVP_GATE_DISABLED_NO_ON_FILE) &&
+        (now - g_rt.boot_start_ms) < 20000u) {
         /* 实测 ZV-E10 Fsys 在开机约 11.5s 挂载 B: SD 卡，最多非阻塞等待 20s */
         return;
     }
